@@ -1,10 +1,10 @@
 # Compares Pounce with Windows Search on this PC. Results are in docs/PERFORMANCE.md.
 #   -What index   asks both indexes the same questions, without any window
 #   -What fresh   how long until a new file is found
-#   -What screen  types into both windows and watches the screen. Leave mouse and keyboard alone meanwhile.
+#   -What screen  experimental: types into both windows and watches the screen. Leave mouse and keyboard alone meanwhile.
 #   -What memory  what the running programs hold
 # Prints times and counts only, no file names. Makes files of its own in the public documents and removes them.
-param([ValidateSet('index', 'fresh', 'screen', 'memory')][string]$What = 'index', [int]$Rounds = 3, [string]$Pounce = "$env:ProgramFiles\Pounce\pounce.exe")
+param([ValidateSet('index', 'fresh', 'screen', 'memory')][string]$What = 'index', [int]$Rounds = 3)
 
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
@@ -72,15 +72,17 @@ public static class Screen1 {
             b.UnlockBits(d); return few;
         }
     }
-    static double Differs(byte[] a, byte[] b) { int n = 0; for (int i = 0; i < a.Length; i++) if (Math.Abs(a[i] - b[i]) > 6) n++; return (double)n / a.Length; }
+    // how many of the points looked at; the caret and the typed letter are fewer than MOVED
+    const int MOVED = 40;
+    static int Differs(byte[] a, byte[] b) { int n = 0; for (int i = 0; i < a.Length; i++) if (Math.Abs(a[i] - b[i]) > 6) n++; return n; }
     // Types a letter; ms until the results begin to change, until they stay as they are, and between two looks at the screen
     public static double[] Watch(Rectangle at, char c, int ms) {
         var before = Few(at); var times = new List<double>(); var seen = new List<byte[]>();
         var t = Stopwatch.StartNew(); Type(c);
         while (t.ElapsedMilliseconds < ms) { seen.Add(Few(at)); times.Add(t.Elapsed.TotalMilliseconds); }
         double first = -1, last = -1; var end = seen[seen.Count - 1];
-        for (int i = 0; i < seen.Count && first < 0; i++) if (Differs(seen[i], before) > 0.005) first = times[i];
-        for (int i = seen.Count - 1; i >= 0 && Differs(seen[i], end) <= 0.005; i--) last = times[i];
+        for (int i = 0; i < seen.Count && first < 0; i++) if (Differs(seen[i], before) > MOVED) first = times[i];
+        for (int i = seen.Count - 1; i >= 0 && Differs(seen[i], end) <= MOVED; i--) last = times[i];
         return new[] { first, last, ms / (double)seen.Count };
     }
 }
@@ -130,16 +132,16 @@ switch ($What) {
         New-Item -ItemType Directory -Force $folder | Out-Null
         $back = New-Object Windows.Forms.Form -Property @{ TopMost = $true; FormBorderStyle = 'None'; StartPosition = 'Manual'; BackColor = 'DimGray'; ShowInTaskbar = $false; Bounds = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea }
         try {
-            1..2 | ForEach-Object { Set-Content "$folder\quorvexa$_.txt" 'test' }
+            'a', 'b', 'c', 'd' | ForEach-Object { Set-Content "$folder\quorvexa$_.txt" 'test' }
             Start-Sleep 5
-            if ([Ask]::Windows('quorvexa', $false) -lt 2) { Start-Sleep 15 }
+            if ([Ask]::Windows('quorvexa', $false) -lt 4) { Start-Sleep 15 }
             "in the index: Pounce $([Ask]::Pounce('quorvexa')), Windows Search $([Ask]::Windows('quorvexa', $false))"
             $back.Show(); [Windows.Forms.Application]::DoEvents()
             $times = @{ pounce = @(); SearchHost = @() }; $skipped = 0; $look = @()
-            foreach ($round in 0..$Rounds) {
-                foreach ($who in 'pounce', 'SearchHost') {
-                    if (-not [Screen1]::ToFront($back.Handle)) { $skipped++; continue }; [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300
-                    if ($who -eq 'pounce') { Start-Process $Pounce } else { [Screen1]::With(0x5B, 0x53) }
+            foreach ($who in 'pounce', 'SearchHost') {
+                foreach ($round in 0..$Rounds) {
+                    if (-not ([Screen1]::ToFront($back.Handle) -or [Screen1]::ToFront($back.Handle))) { $skipped++; continue }; [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300
+                    if ($who -eq 'pounce') { [Screen1]::Key(0x11); Start-Sleep -Milliseconds 80; [Screen1]::Key(0x11) } else { [Screen1]::With(0x5B, 0x53) }
                     $t = [Diagnostics.Stopwatch]::StartNew()
                     while ([Screen1]::Front() -ne $who -and $t.ElapsedMilliseconds -lt 3000) { Start-Sleep -Milliseconds 20 }
                     Start-Sleep -Milliseconds 700
@@ -149,7 +151,7 @@ switch ($What) {
                     }
                     Start-Sleep -Milliseconds 1200
                     if ([Screen1]::Front() -eq $who) {
-                        $r = [Screen1]::Watch([Screen1]::Place(), [char]('1', '2')[$round % 2], 1500)
+                        $r = [Screen1]::Watch([Screen1]::Place(), [char]('a', 'b', 'c', 'd')[$round % 4], 1500)
                         if ($round -gt 0) { $times[$who] += , $r; $look += $r[2] } # the first is to warm up
                         [Screen1]::Key(0x1B); Start-Sleep -Milliseconds 150
                         if ([Screen1]::Front() -eq $who) { [Screen1]::Key(0x1B) }
@@ -159,7 +161,7 @@ switch ($What) {
             foreach ($who in 'pounce', 'SearchHost') {
                 $all = $times[$who]
                 Show-Times "$who, results begin to change" @($all | ForEach-Object { $_[0] } | Where-Object { $_ -ge 0 })
-                Show-Times "$who, results complete" @($all | ForEach-Object { $_[1] } | Where-Object { $_ -ge 0 })
+                Show-Times "$who, results complete" @($all | Where-Object { $_[0] -ge 0 } | ForEach-Object { $_[1] })
                 "  no visible change: $(@($all | Where-Object { $_[0] -lt 0 }).Count)"
             }
             "skipped: $skipped; looked at the screen every $([math]::Round(($look | Measure-Object -Average).Average, 1)) ms"
