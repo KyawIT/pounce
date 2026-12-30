@@ -46,7 +46,7 @@ public static class Ask {
 }
 
 public static class Screen1 {
-    [StructLayout(LayoutKind.Sequential)] struct Input { public uint type; public ushort key, scan; public uint flags, time; public IntPtr extra; public long pad; }
+    [StructLayout(LayoutKind.Explicit, Size = 40)] struct Input { [FieldOffset(0)] public uint type; [FieldOffset(8)] public ushort key; [FieldOffset(10)] public ushort scan; [FieldOffset(12)] public uint flags; }
     [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
     [DllImport("user32.dll")] static extern uint SendInput(uint n, Input[] i, int size);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
@@ -54,7 +54,10 @@ public static class Screen1 {
     [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr w, int what, out Rect r, int size);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     static Screen1() { SetProcessDPIAware(); }
-    static void Send(ushort key, ushort scan, uint flags) { SendInput(1, new[] { new Input { type = 1, key = key, scan = scan, flags = flags } }, Marshal.SizeOf(typeof(Input))); }
+    static void Send(ushort key, ushort scan, uint flags) { if (SendInput(1, new[] { new Input { type = 1, key = key, scan = scan, flags = flags } }, 40) != 1) throw new Exception("Windows does not accept keys now."); }
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr w);
+    // Windows lets a program come to the front only if it had the last input; an empty mouse movement is one
+    public static bool ToFront(IntPtr w) { SendInput(1, new Input[1], 40); SetForegroundWindow(w); Thread.Sleep(250); return GetForegroundWindow() == w; }
     public static void Key(ushort k) { Send(k, 0, 0); Send(k, 0, 2); }
     public static void With(ushort held, ushort k) { Send(held, 0, 0); Key(k); Send(held, 0, 2); }
     public static void Type(char c) { Send(0, c, 4); Send(0, c, 6); }
@@ -125,7 +128,7 @@ switch ($What) {
     }
     'screen' {
         New-Item -ItemType Directory -Force $folder | Out-Null
-        $back = New-Object Windows.Forms.Form -Property @{ FormBorderStyle = 'None'; StartPosition = 'Manual'; BackColor = 'DimGray'; ShowInTaskbar = $false; Bounds = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea }
+        $back = New-Object Windows.Forms.Form -Property @{ TopMost = $true; FormBorderStyle = 'None'; StartPosition = 'Manual'; BackColor = 'DimGray'; ShowInTaskbar = $false; Bounds = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea }
         try {
             1..2 | ForEach-Object { Set-Content "$folder\quorvexa$_.txt" 'test' }
             Start-Sleep 5
@@ -135,7 +138,7 @@ switch ($What) {
             $times = @{ pounce = @(); SearchHost = @() }; $skipped = 0; $look = @()
             foreach ($round in 0..$Rounds) {
                 foreach ($who in 'pounce', 'SearchHost') {
-                    $back.Activate(); [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300
+                    if (-not [Screen1]::ToFront($back.Handle)) { $skipped++; continue }; [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300
                     if ($who -eq 'pounce') { Start-Process $Pounce } else { [Screen1]::With(0x5B, 0x53) }
                     $t = [Diagnostics.Stopwatch]::StartNew()
                     while ([Screen1]::Front() -ne $who -and $t.ElapsedMilliseconds -lt 3000) { Start-Sleep -Milliseconds 20 }

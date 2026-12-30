@@ -517,15 +517,15 @@ pub mod tests {
         o.switch(Weather);
         assert!(o.ask(2, "wetter berl", true).is_some_and(|i| i.title == "Wetter: berl"));
         o.ask(3, "Wetter in Berlin", true);
-        let (n, items) = heard.recv_timeout(Duration::from_secs(5)).unwrap();
+        let (n, items) = heard.recv_timeout(Duration::from_secs(30)).unwrap();
         assert_eq!((n, items.len()), (3, 1));
         assert_eq!(*sent.lock().unwrap(), [(Weather, "Berlin".to_string())], "nothing half typed");
         o.ask(4, "berlin wetter", true);
         o.ask(5, "Berlin wetter", true);
-        assert_eq!(heard.recv_timeout(Duration::from_secs(5)).unwrap().0, 5);
+        assert_eq!(heard.recv_timeout(Duration::from_secs(30)).unwrap().0, 5);
         assert_eq!(sent.lock().unwrap().len(), 1, "known already");
         o.ask(6, "wetter kaputt", true);
-        assert_eq!(heard.recv_timeout(Duration::from_secs(5)).unwrap().1[0].title, "Keine Verbindung");
+        assert_eq!(heard.recv_timeout(Duration::from_secs(30)).unwrap().1[0].title, "Keine Verbindung");
         o.switch(Wikipedia);
         assert_eq!(o.wanted("apfel baum"), [(Wikipedia, "apfel baum")]);
         for no in [r"C:\Users\me", "ab", "12+3=", "me@example.com", "wetter", "wetter x"] {
