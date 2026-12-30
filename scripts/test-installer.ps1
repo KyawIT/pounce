@@ -32,6 +32,7 @@ Start-Process "$folder\pounce.exe"
 Start-Sleep 5
 [void](Setup "$folder\uninstall.exe") # goes on in a copy of itself
 Assert (Wait-For { -not (Test-Path $folder) }) 'removes its folder'
+Assert (-not (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Pounce.lnk")) 'leaves the Start menu'
 Assert (-not (Get-Service PounceIndex -ErrorAction SilentlyContinue)) 'removes the index service'
 Assert (-not (Get-Process pounce, pounce-content -ErrorAction SilentlyContinue)) 'ends the search window'
 Assert (-not (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).Pounce) 'no longer starts with Windows'

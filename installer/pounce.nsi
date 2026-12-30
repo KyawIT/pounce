@@ -103,7 +103,9 @@ Section "Pounce"
   File /oname=LICENSE.txt "..\LICENSE"
   File "..\THIRD-PARTY-NOTICES.md"
   WriteUninstaller "$INSTDIR\uninstall.exe"
+  SetShellVarContext all
   CreateShortcut "$SMPROGRAMS\Pounce.lnk" "$INSTDIR\pounce.exe"
+  SetShellVarContext current
 
   WriteRegStr HKLM "${KEY}" DisplayName "Pounce"
   WriteRegStr HKLM "${KEY}" DisplayVersion "${VERSION}"
@@ -153,7 +155,9 @@ Section "un.Pounce"
   Delete "$INSTDIR\THIRD-PARTY-NOTICES.md"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
+  SetShellVarContext all
   Delete "$SMPROGRAMS\Pounce.lnk"
+  SetShellVarContext current
   DeleteRegValue HKCU "${RUN}" "Pounce"
   DeleteRegKey HKLM "${KEY}"
 SectionEnd

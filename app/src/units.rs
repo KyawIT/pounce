@@ -152,7 +152,7 @@ impl Unit {
         if self.symbol == to.symbol {
             return Some(n);
         }
-        (self.dimension == to.dimension).then(|| (n * self.factor + (self.zero - to.zero)) / to.factor)
+        (self.dimension == to.dimension).then_some((n * self.factor + (self.zero - to.zero)) / to.factor)
     }
 }
 
