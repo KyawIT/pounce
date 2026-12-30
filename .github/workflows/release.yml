@@ -1,0 +1,91 @@
+name: Test and release
+
+# Every change to the app on main is tested, packed into an installer, installed on a clean PC and then released.
+# Pull requests go through the same steps but are not released.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal --component clippy
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: test-${{ hashFiles('Cargo.lock') }}
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: rustup toolchain install stable --profile minimal
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: installer-${{ hashFiles('Cargo.lock') }}
+      - name: Install NSIS
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis --yes --no-progress }
+      - name: Choose version
+        id: version
+        run: |
+          $v = ./scripts/next-version.ps1
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "Version $v"
+      - name: Build installer
+        run: ./scripts/build-installer.ps1 -Version ${{ steps.version.outputs.version }}
+      - name: Install, update and uninstall
+        run: ./scripts/test-installer.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: dist/Pounce-Setup.exe
+          if-no-files-found: error
+
+  release:
+    needs: [test, installer]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.installer.outputs.version }}
+        run: |
+          $hash = (Get-FileHash dist/Pounce-Setup.exe).Hash.ToLower()
+          "$hash  Pounce-Setup.exe" | Set-Content dist/SHA256SUMS.txt
+          "SHA-256 of ``Pounce-Setup.exe``:`n`n``````text`n$hash`n``````" | Set-Content notes.md
+          gh release create "v$env:VERSION" dist/Pounce-Setup.exe dist/SHA256SUMS.txt --repo $env:GITHUB_REPOSITORY --target $env:GITHUB_SHA --latest --title "Pounce $env:VERSION" --notes-file notes.md --generate-notes
+          if ($LASTEXITCODE) { exit 1 }

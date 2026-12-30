@@ -1,0 +1,7 @@
+{
+  "name": "GitHub",
+  "description": "Projekte auf GitHub / projects on GitHub",
+  "keywords": ["gh", "github"],
+  "app": "GitHub Desktop",
+  "hosts": ["api.github.com"]
+}

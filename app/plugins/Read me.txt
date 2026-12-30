@@ -1,0 +1,24 @@
+Every folder here is a plugin for Pounce. "Text" and "GitHub" are examples.
+
+Switch one on: type "plugins" in Pounce, select the plugin, press Enter.
+Use it: type its keyword and what to search for, such as "text Hello" or "gh ripgrep".
+If a plugin belongs to an app ("app"), you can also select the app, press Tab and search.
+
+A plugin consists of two files (UTF-8):
+
+plugin.json
+  name         its name (required)
+  description  what it does
+  keywords     without spaces
+  app          name of the app it belongs to
+  hosts        sites it may fetch from, such as "api.github.com" (https only)
+  opens        kinds of links it may open besides https, such as "spotify"
+
+main.js
+  function search(query) { return [ { title, subtitle, open, copy } ] }
+  open: address that Enter opens. copy: text that Enter copies. search may be async.
+  fetch(url) gives { status, ok, text(), json() }. language is "de" or "en".
+
+A plugin runs in a process of its own without access to files, other programs or the internet.
+Pounce fetches pages for it, and only from its hosts. When hosts or opens change, the plugin is switched
+off until you switch it on again. What you type after its keyword, a plugin can send to its hosts.

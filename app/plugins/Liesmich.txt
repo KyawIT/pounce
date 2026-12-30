@@ -1,0 +1,24 @@
+Jeder Ordner hier ist ein Plugin für Pounce. „Text“ und „GitHub“ sind Beispiele.
+
+Einschalten: in Pounce „plugins“ eintippen, das Plugin auswählen, Enter.
+Benutzen: das Kürzel und dann den Suchtext eintippen, etwa „text Hallo“ oder „gh ripgrep“.
+Gehört ein Plugin zu einer App ("app"), geht auch: die App auswählen, Tab drücken, suchen.
+
+Ein Plugin besteht aus zwei Dateien (UTF-8):
+
+plugin.json
+  name         Name (nötig)
+  description  Beschreibung
+  keywords     Kürzel, ohne Leerzeichen
+  app          Name der App, zu der es gehört
+  hosts        Seiten, die es abrufen darf, etwa "api.github.com" (nur https)
+  opens        Arten von Links, die es außer https öffnen darf, etwa "spotify"
+
+main.js
+  function search(query) { return [ { title, subtitle, open, copy } ] }
+  open: Adresse, die Enter öffnet. copy: Text, den Enter kopiert. search darf async sein.
+  fetch(url) liefert { status, ok, text(), json() }. language ist "de" oder "en".
+
+Ein Plugin läuft in einem eigenen Prozess ohne Zugriff auf Dateien, andere Programme oder das Internet.
+Seiten holt Pounce, und nur von den hosts. Ändern sich hosts oder opens, wird das Plugin ausgeschaltet,
+bis du es wieder einschaltest. Was du nach seinem Kürzel eintippst, kann ein Plugin an seine hosts senden.
